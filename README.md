@@ -1,0 +1,84 @@
+# git-worktree
+
+Interactive switcher for git worktrees. Run `git-worktree` in any repository and
+you get an fzf list of all of its worktrees. Pick one and your shell moves into it.
+You can also create a new worktree from the same list.
+
+```
+╭──────────────────────────────────────────────────────────╮
+│ Worktree:                                            3/3 │
+│ ──────────────────────────────────────────────────────── │
+│   ⚠ 1 prunable worktree(s) — run: git worktree prune     │
+│ ▌ * master    .                                          │
+│ ▌   EP-52323  .worktrees/EP-52323                        │
+│ ▌ + New worktree…                                        │
+╰──────────────────────────────────────────────────────────╯
+```
+
+## Install
+
+```sh
+./install.sh
+source ~/.zshrc
+```
+
+The script does two things:
+
+- It copies `git-worktree` to `~/.local/bin`, replacing any old copy. That directory must be on your `PATH`.
+- It writes a small `git-worktree` shell function into `~/.zshrc`, between
+  `# >>> git-worktree >>>` and `# <<< git-worktree <<<`. Running `install.sh` again replaces that
+  block instead of adding a second one.
+
+The shell function is needed because a script runs as a child process and can't change your
+shell's directory. The script prints the chosen path and the function runs `cd` into it.
+
+If fzf is not installed, the first run asks to install it. It runs
+`git clone --depth 1 https://github.com/junegunn/fzf.git ~/.fzf` and then `~/.fzf/install`. The
+fzf installer asks its own questions and may edit your shell config.
+
+## Usage
+
+| Key | Action |
+| --- | --- |
+| ↑ / ↓ | Move through the list. It wraps, so ↑ on the first row goes to **+ New worktree…** |
+| Enter | Go to the root of the selected worktree |
+| Esc / Ctrl-C | Cancel and stay where you are |
+| typing | Filter the list |
+
+The worktree you are in is marked `*` and starts selected. Paths are shown relative to the
+main repository.
+
+Worktrees whose directories no longer exist are hidden. When there are any, the header shows how
+many and the command to clean them up.
+
+### Creating a worktree
+
+You can start in two ways:
+
+- Choose **+ New worktree…** and type a name. Esc goes back to the list.
+- Type a name in the search box. If it matches no worktree, Enter uses it as the name directly.
+
+What happens next:
+
+- The worktree is created in `<main-repo>/.worktrees/<name>`. Slashes in the name become dashes,
+  so `feat/login` goes to `.worktrees/feat-login`. `.worktrees/` is added to
+  `.git/info/exclude` if nothing already ignores it.
+- **If the branch already exists**, locally or on a remote, it is checked out. A branch that only
+  exists on a remote gets a local branch that tracks it.
+- **If the branch is new**, you pick its base from a list of local and remote branches. The branch
+  you are on is listed first, so pressing Enter right away uses it. The new branch is created with
+  `--no-track`, so it has no upstream until your first `git push -u`. Esc goes back to the name
+  prompt.
+- If the name is invalid, already has a worktree directory, or is checked out elsewhere, the name
+  prompt shows an error and asks again.
+
+The script never runs `git fetch`, so the remote branches are only as current as your last fetch.
+
+## Tests
+
+```sh
+./test.sh
+```
+
+The tests drive the real fzf UI through tmux against a throwaway repository. They need `tmux` and
+`fzf` on your `PATH`.

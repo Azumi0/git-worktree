@@ -1,0 +1,116 @@
+#!/usr/bin/env bash
+# git-worktree: pick a worktree of the current repo with fzf, or create a new one,
+# and print its path on stdout. The UI goes to the terminal, so a shell function
+# can do the cd:  git-worktree() { local d; d=$(command git-worktree) && cd "$d"; }
+set -uo pipefail
+
+die() { printf '%s\n' "$*" >&2; exit 1; }
+
+git rev-parse --git-dir >/dev/null 2>&1 || die "not a git repository"
+
+fzf=$(command -v fzf) || fzf=~/.fzf/bin/fzf
+if [[ ! -x $fzf ]]; then
+  read -rp "fzf not found. Install it? [Y/n] " ans </dev/tty
+  [[ $ans =~ ^[Nn] ]] && exit 1
+  {
+    [[ -d ~/.fzf ]] || git clone --depth 1 https://github.com/junegunn/fzf.git ~/.fzf
+    ~/.fzf/install
+  } </dev/tty >&2 || die "fzf install failed"
+  [[ -x $fzf ]] || die "fzf install failed"
+fi
+
+pick() { "$fzf" --layout=reverse --height=~50% --border --info=inline-right "$@"; }
+
+# --- collect worktrees -------------------------------------------------------
+here=$(git rev-parse --show-toplevel 2>/dev/null)
+main= paths=() branches=() prunable=0 cur=0
+flush() {
+  [[ -n $p ]] || return 0
+  [[ -n $main ]] || main=$p
+  if [[ -n $pr ]]; then
+    ((prunable++))
+  elif [[ -z $bare ]]; then
+    [[ $p == "$here" ]] && cur=${#paths[@]}
+    paths+=("$p")
+    branches+=("${b:-$h}")
+  fi
+  p=
+}
+p=
+while IFS= read -r line; do
+  case $line in
+    "worktree "*) p=${line#worktree } b= h= pr= bare= ;;
+    "HEAD "*) h=${line:5:7} ;;
+    "branch "*) b=${line#branch refs/heads/} ;;
+    prunable*) pr=1 ;;
+    bare) bare=1 ;;
+    "") flush ;;
+  esac
+done < <(git worktree list --porcelain)
+flush
+
+# --- create flow -------------------------------------------------------------
+# Use $1 as the name (prompt if empty or invalid), then ask a base if the branch is new.
+# Prints the new worktree path; returns 1 to go back to the main list.
+create() {
+  local name=$1 err= dir base ask=
+  [[ -z $name ]] && ask=1
+  while :; do
+    [[ -n $ask ]] && { name=$(pick --prompt 'New worktree name: ' --query "$name" \
+      --header "${err:-Esc: back}" --bind 'enter:print-query' </dev/null) || return 1; }
+    ask=1
+    [[ -n $name ]] || return 1
+    dir=$main/.worktrees/${name//\//-}
+    if ! git check-ref-format --branch "$name" >/dev/null 2>&1; then
+      err="✗ invalid branch name: $name"; continue
+    elif [[ -e $dir ]]; then
+      err="✗ already exists: $dir"; continue
+    elif git worktree list --porcelain | grep -qFx "branch refs/heads/$name"; then
+      err="✗ $name is already checked out in another worktree"; continue
+    fi
+
+    git -C "$main" check-ignore -q .worktrees/x ||
+      echo '.worktrees/' >>"$(git rev-parse --path-format=absolute --git-common-dir)/info/exclude"
+
+    if git show-ref --verify --quiet "refs/heads/$name" ||
+       [[ -n $(git for-each-ref --format=x "refs/remotes/*/$name") ]]; then
+      git worktree add "$dir" "$name" >&2 || exit 1
+    else
+      local curb
+      curb=$(git symbolic-ref -q --short HEAD || git rev-parse --short HEAD)
+      base=$({
+        echo "$curb"
+        git for-each-ref --format='%(if)%(symref)%(then)%(else)%(refname:short)%(end)' \
+          refs/heads refs/remotes | grep -vxF -e "$curb" -e ''
+      } | pick --prompt "Base for $name: " --header 'Esc: back') || { err=; continue; }
+      git worktree add --no-track -b "$name" "$dir" "$base" >&2 || exit 1
+    fi
+    echo "$dir"
+    return 0
+  done
+}
+
+# --- main list ---------------------------------------------------------------
+header=()
+((prunable)) && header=(--header "⚠ $prunable prunable worktree(s) — run: git worktree prune")
+w=0; for b in "${branches[@]}"; do ((${#b} > w)) && w=${#b}; done
+
+while :; do
+  sel=$({
+    for i in "${!paths[@]}"; do
+      p=${paths[i]}
+      [[ $p == "$main" ]] && rel=. || rel=${p#"$main"/}
+      mark=' '; ((i == cur)) && mark='*'
+      printf '%s\t%s %-*s  %s\n' "$i" "$mark" "$w" "${branches[i]}" "$rel"
+    done
+    printf 'new\t+ New worktree…\n'
+  } | pick --delimiter='\t' --with-nth=2 --cycle --prompt 'Worktree: ' "${header[@]}" \
+      --bind "load:pos($((cur + 1)))" --bind 'enter:accept-or-print-query'
+  ) || exit 130
+
+  case $sel in
+    new$'\t'*) create '' && exit 0 ;;
+    *$'\t'*) echo "${paths[${sel%%$'\t'*}]}"; exit 0 ;;
+    *) create "$sel" && exit 0 ;;   # typed text matched nothing: use it as the name
+  esac
+done
