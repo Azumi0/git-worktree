@@ -27,12 +27,14 @@ The script does two things:
 - It copies `git-worktree` to `~/.local/bin`, replacing any old copy. That directory must be on your `PATH`.
 - It writes a small `git-worktree` shell function into `~/.zshrc`, between
   `# >>> git-worktree >>>` and `# <<< git-worktree <<<`. Running `install.sh` again replaces that
-  block instead of adding a second one.
+  block instead of adding a second one. A symlinked `~/.zshrc` stays a symlink. If the start
+  marker is there without the end marker, the script stops and leaves the file alone.
 
 The shell function is needed because a script runs as a child process and can't change your
 shell's directory. The script prints the chosen path and the function runs `cd` into it.
 
-If fzf is not installed, the first run asks to install it. It runs
+It needs fzf 0.45 or newer. If neither the `fzf` on your `PATH` nor `~/.fzf/bin/fzf` is new
+enough, the first run asks to install it. It runs
 `git clone --depth 1 https://github.com/junegunn/fzf.git ~/.fzf` and then `~/.fzf/install`. The
 fzf installer asks its own questions and may edit your shell config.
 

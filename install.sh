@@ -11,7 +11,11 @@ mkdir -p ~/.local/bin
 install -m 755 "$here/git-worktree" ~/.local/bin/git-worktree
 
 touch "$rc"
-sed -i "/^$begin\$/,/^$end\$/d" "$rc"
+if grep -qxF "$begin" "$rc"; then
+  # without the end marker the sed range would eat the rest of the file
+  grep -qxF "$end" "$rc" || { echo "$rc has '$begin' but no '$end'; fix it by hand" >&2; exit 1; }
+  sed -i --follow-symlinks "/^$begin\$/,/^$end\$/d" "$rc"
+fi
 cat >>"$rc" <<EOF
 $begin
 git-worktree() { local d; d=\$(command git-worktree) && cd "\$d"; }
