@@ -17,6 +17,11 @@ solo=$tmp/solo   # one branch, no remotes, no .git/info
 git init -q -b main --template= "$solo"
 git -C "$solo" commit -q --allow-empty -m init
 
+git clone -q --bare "$solo" "$tmp/proj/.bare"   # project/.bare + .git file layout
+echo 'gitdir: ./.bare' >"$tmp/proj/.git"
+git -C "$tmp/proj" worktree add -q "$tmp/proj/aaa" -b aaa   # listed before feat
+git clone -q --bare "$solo" "$tmp/plain.git"
+
 out=$tmp/out
 # run KEYS...: start the picker in ${in:-$repo}, send keys, return what it printed
 run() {
@@ -57,5 +62,11 @@ check "single-branch repo creates from its only branch" \
       "$(in=$solo run feat Enter Enter)"                                    "$solo/.worktrees/feat"
 check "excluded even without .git/info" \
       "$(git -C "$solo" status --porcelain)"                                ""
+check "project/.bare layout creates beside .bare" \
+      "$(in=$tmp/proj run Up Enter feat Enter Enter)"                         "$tmp/proj/feat"
+check "repo.git layout creates in repo.worktrees" \
+      "$(in=$tmp/plain.git run feat Enter Enter)"                           "$tmp/plain.worktrees/feat"
+check "bare: cursor starts on current worktree" \
+      "$(in=$tmp/proj/feat run Enter)"                                      "$tmp/proj/feat"
 
 exit $fail

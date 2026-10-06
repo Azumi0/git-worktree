@@ -47,8 +47,11 @@ fzf installer asks its own questions and may edit your shell config.
 | Esc / Ctrl-C | Cancel and stay where you are |
 | typing | Filter the list |
 
-The worktree you are in is marked `*` and starts selected. Paths are shown relative to the
-main repository.
+The worktree you are in is marked `*` and starts selected. The list includes every worktree git
+knows about, wherever it lives (`.worktrees/`, `.claude/worktrees/`, `/tmp/...`, another tool's
+folder). Paths inside the repository are shown relative to it. Paths outside it are shown in full,
+with your home directory written as `~`. A detached worktree shows its short commit SHA instead of
+a branch.
 
 Worktrees whose directories no longer exist are hidden. When there are any, the header shows how
 many and the command to clean them up.
@@ -65,6 +68,13 @@ What happens next:
 - The worktree is created in `<main-repo>/.worktrees/<name>`. Slashes in the name become dashes,
   so `feat/login` goes to `.worktrees/feat-login`. `.worktrees/` is added to
   `.git/info/exclude` if nothing already ignores it.
+- Bare repositories have no working tree to put `.worktrees/` in, so new worktrees go next to the
+  bare directory instead:
+
+  | Bare layout | New worktree |
+  | --- | --- |
+  | `project/.bare` (with `project/.git` containing `gitdir: ./.bare`) | `project/<name>` |
+  | anything else, such as `repo.git` | `repo.worktrees/<name>` |
 - **If the branch already exists**, locally or on a remote, it is checked out. A branch that only
   exists on a remote gets a local branch that tracks it.
 - **If the branch is new**, you pick its base from a list of local and remote branches. The branch
@@ -75,6 +85,20 @@ What happens next:
   prompt shows an error and asks again.
 
 The script never runs `git fetch`, so the remote branches are only as current as your last fetch.
+
+## Known limitations
+
+These are deliberate. They are kept to keep the script small.
+
+- **Typed names that resemble the New row.** A typed name only becomes the new name when it
+  matches no row. fzf matches loosely, so text like `newtree` or `work` also matches
+  **+ New worktree…**. Enter then selects that row and the name prompt opens empty. Retype the
+  name there.
+- **Short names can select an existing worktree.** For the same reason, `api` matches `api-v2`, so
+  Enter switches to that worktree. Use **+ New worktree…** to create `api`.
+- **Ctrl-C in the name or base prompt goes back one step.** It doesn't quit, because fzf reports
+  Ctrl-C and Esc the same way. Press Esc or Ctrl-C again in the list to quit.
+- **No delete or prune.** Use `git worktree remove <path>` and `git worktree prune`.
 
 ## Tests
 
