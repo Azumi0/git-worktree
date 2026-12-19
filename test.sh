@@ -70,6 +70,8 @@ fake() {
   : >"$log"
   (cd "$dir" && PATH=$tmp/bin:$PATH FAKE_FZF_ANSWERS=$tmp/answers FAKE_FZF_LOG=$log \
     "$here/git-worktree" 2>/dev/null) || true
+  [[ -s $tmp/answers ]] && echo "unused answers: $(paste -sd' ' "$tmp/answers")"   # took another path
+  return 0
 }
 
 r=$tmp/new
@@ -98,15 +100,21 @@ check "single-branch repo creates from its only branch" \
       "$(fake "$r" 'query feat' 'row main')"                                "$r/.worktrees/feat"
 check "excluded even without .git/info" "$(git -C "$r" status --porcelain)" ""
 
-git clone -q --bare "$tmp/solo" "$tmp/proj/.bare"   # project/.bare + .git file layout
+mkrepo "$tmp/seed"   # pristine source for the bare clones: only main
+git clone -q --bare "$tmp/seed" "$tmp/proj/.bare"   # project/.bare + .git file layout
 echo 'gitdir: ./.bare' >"$tmp/proj/.git"
 git -C "$tmp/proj" worktree add -q "$tmp/proj/aaa" -b aaa
 check "project/.bare layout creates beside .bare" \
       "$(fake "$tmp/proj" 'query feat' 'row main')"                         "$tmp/proj/feat"
-check "bare: cursor starts on current worktree" \
-      "$(fake "$tmp/proj/feat" esc; grep -cxF 'load:pos(2)' "$log")"        1
 
-git clone -q --bare "$tmp/solo" "$tmp/plain.git"
+git clone -q --bare "$tmp/seed" "$tmp/proj2/.bare"
+echo 'gitdir: ./.bare' >"$tmp/proj2/.git"
+git -C "$tmp/proj2" worktree add -q "$tmp/proj2/aaa" -b aaa
+git -C "$tmp/proj2" worktree add -q "$tmp/proj2/bbb" -b bbb
+check "bare: cursor starts on current worktree" \
+      "$(fake "$tmp/proj2/bbb" esc; grep -cxF 'load:pos(2)' "$log")"        1
+
+git clone -q --bare "$tmp/seed" "$tmp/plain.git"
 check "repo.git layout creates in repo.worktrees" \
       "$(fake "$tmp/plain.git" 'query feat' 'row main')"                    "$tmp/plain.worktrees/feat"
 check "bare repo gets no exclude entry" \
