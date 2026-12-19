@@ -53,8 +53,10 @@ done < <(git worktree list --porcelain)
 flush
 
 # $wt: where new worktrees go. $top: what list paths are shown relative to.
+# $exclude: info/exclude entry that keeps $wt out of git status (none for bare).
+exclude=
 if [[ -z $main_bare ]]; then
-  top=$main wt=$main/.worktrees
+  top=$main wt=$main/.worktrees exclude=.worktrees/
 elif [[ ${main##*/} == .bare ]]; then
   top=${main%/*} wt=${main%/*}     # project/.bare -> project/<name>
 else
@@ -86,11 +88,11 @@ create() {
       err="✗ $name is already checked out in another worktree"; continue
     fi
 
-    if [[ -z $main_bare ]]; then
+    if [[ -n $exclude ]]; then
       local info
       info=$(git rev-parse --path-format=absolute --git-common-dir)/info
-      git -C "$main" check-ignore -q .worktrees/x ||
-        { mkdir -p "$info" && printf '\n.worktrees/\n' >>"$info/exclude"; }   # \n: file may lack a final newline
+      git -C "$main" check-ignore -q "${exclude}x" ||
+        { mkdir -p "$info" && printf '\n%s\n' "$exclude" >>"$info/exclude"; }   # \n: file may lack a final newline
     fi
 
     if git show-ref --verify --quiet "refs/heads/$name" ||

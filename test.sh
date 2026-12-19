@@ -109,5 +109,7 @@ check "bare: cursor starts on current worktree" \
 git clone -q --bare "$tmp/solo" "$tmp/plain.git"
 check "repo.git layout creates in repo.worktrees" \
       "$(fake "$tmp/plain.git" 'query feat' 'row main')"                    "$tmp/plain.worktrees/feat"
+check "bare repo gets no exclude entry" \
+      "$(grep -scx '\.worktrees/' "$tmp/plain.git/info/exclude" || :)"     0
 
 exit $fail
