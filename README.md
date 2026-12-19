@@ -106,5 +106,6 @@ These are deliberate. They are kept to keep the script small.
 ./test.sh
 ```
 
-The tests drive the real fzf UI through tmux against a throwaway repository. They need `tmux` and
-`fzf` on your `PATH`.
+The tests run against throwaway repositories. The fzf behaviour checks (cursor, keys, wrapping)
+drive the real fzf UI through tmux, so they need `tmux` and `fzf` on your `PATH`. The create-flow
+checks put a scripted stand-in `fzf` first on `PATH` and need no terminal.
