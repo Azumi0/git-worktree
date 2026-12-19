@@ -112,4 +112,46 @@ check "repo.git layout creates in repo.worktrees" \
 check "bare repo gets no exclude entry" \
       "$(grep -scx '\.worktrees/' "$tmp/plain.git/info/exclude" || :)"     0
 
+# --- install.sh: temp HOME, never the real one -------------------------------
+begin='# >>> git-worktree >>>'
+# inst HOME [VAR=VALUE...]: run install.sh with that HOME and no inherited ZDOTDIR
+inst() { local h=$1; shift; env -u ZDOTDIR HOME="$h" "$@" "$here/install.sh" >/dev/null 2>&1; }
+blocks() { grep -cxF "$begin" "$1" || :; }
+
+h=$tmp/home1
+mkdir "$h"
+inst "$h"
+check "install copies the script" \
+      "$([[ -x $h/.local/bin/git-worktree ]] && cmp -s "$h/.local/bin/git-worktree" "$here/git-worktree" && echo yes)" yes
+check "install writes one block" "$(blocks "$h/.zshrc")"                  1
+
+printf 'before\n' >"$h/.zshrc.new"; cat "$h/.zshrc" >>"$h/.zshrc.new"; printf 'after\n' >>"$h/.zshrc.new"
+mv "$h/.zshrc.new" "$h/.zshrc"
+inst "$h"
+check "reinstall keeps one block and other lines" \
+      "$(blocks "$h/.zshrc"; grep -cxE 'before|after' "$h/.zshrc")"         "$(printf '1\n2')"
+
+h=$tmp/home2
+mkdir -p "$h/dotfiles"
+printf 'mine\n' >"$h/dotfiles/zshrc"
+ln -s dotfiles/zshrc "$h/.zshrc"
+inst "$h"
+inst "$h"   # the second run edits the block in place, which is what could replace the link
+check "symlinked .zshrc stays a symlink on reinstall" \
+      "$([[ -L $h/.zshrc ]] && echo link; blocks "$h/dotfiles/zshrc")"      "$(printf 'link\n1')"
+
+h=$tmp/home3
+mkdir "$h"
+printf '%s\nkeep me\n' "$begin" >"$h/.zshrc"
+cp "$h/.zshrc" "$tmp/zshrc.orig"
+check "start marker without end: exit 1, file untouched" \
+      "$(inst "$h" || echo "exit $?"; cmp -s "$h/.zshrc" "$tmp/zshrc.orig" && echo same)" \
+      "$(printf 'exit 1\nsame')"
+
+h=$tmp/home4
+mkdir -p "$h/zdot"
+inst "$h" ZDOTDIR="$h/zdot"
+check "ZDOTDIR is respected" \
+      "$(blocks "$h/zdot/.zshrc"; [[ -e $h/.zshrc ]] || echo 'no ~/.zshrc')" "$(printf '1\nno ~/.zshrc')"
+
 exit $fail

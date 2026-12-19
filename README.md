@@ -108,4 +108,5 @@ These are deliberate. They are kept to keep the script small.
 
 The tests run against throwaway repositories. The fzf behaviour checks (cursor, keys, wrapping)
 drive the real fzf UI through tmux, so they need `tmux` and `fzf` on your `PATH`. The create-flow
-checks put a scripted stand-in `fzf` first on `PATH` and need no terminal.
+checks put a scripted stand-in `fzf` first on `PATH` and need no terminal. The `install.sh` checks
+run it with a temporary `HOME`, so your own `~/.zshrc` is never touched.
