@@ -74,13 +74,21 @@ fake() {
   return 0
 }
 
+mkrepo "$tmp/seed"   # pristine source for clones: only main
+
 r=$tmp/new
 mkrepo "$r"
+git -C "$r" commit -q --allow-empty -m other && git -C "$r" branch other && git -C "$r" reset -q --hard HEAD~
 check "new branch is created from the picked base" \
-      "$(fake "$r" 'query feat/x' 'row main')"                              "$r/.worktrees/feat-x"
-check "new branch has no upstream" \
-      "$(git -C "$r" rev-parse --abbrev-ref feat/x@{u} 2>/dev/null || echo none)" none
+      "$(fake "$r" 'query feat/x' 'row other'; [[ $(git -C "$r" rev-parse feat/x) == $(git -C "$r" rev-parse other) ]] && echo same)" \
+      "$(printf '%s\nsame' "$r/.worktrees/feat-x")"
 check "worktrees dir is excluded" "$(git -C "$r" status --porcelain)"      ""
+
+r=$tmp/clone
+git clone -q "$tmp/seed" "$r"
+fake "$r" 'query feat/y' 'row origin/main' >/dev/null
+check "new branch from a remote base has no upstream" \
+      "$(git -C "$r" rev-parse --abbrev-ref feat/y@{u} 2>/dev/null || echo none)" none
 
 r=$tmp/invalid
 mkrepo "$r"
@@ -100,7 +108,6 @@ check "single-branch repo creates from its only branch" \
       "$(fake "$r" 'query feat' 'row main')"                                "$r/.worktrees/feat"
 check "excluded even without .git/info" "$(git -C "$r" status --porcelain)" ""
 
-mkrepo "$tmp/seed"   # pristine source for the bare clones: only main
 git clone -q --bare "$tmp/seed" "$tmp/proj/.bare"   # project/.bare + .git file layout
 echo 'gitdir: ./.bare' >"$tmp/proj/.git"
 git -C "$tmp/proj" worktree add -q "$tmp/proj/aaa" -b aaa
@@ -118,7 +125,7 @@ git clone -q --bare "$tmp/seed" "$tmp/plain.git"
 check "repo.git layout creates in repo.worktrees" \
       "$(fake "$tmp/plain.git" 'query feat' 'row main')"                    "$tmp/plain.worktrees/feat"
 check "bare repo gets no exclude entry" \
-      "$(grep -scx '\.worktrees/' "$tmp/plain.git/info/exclude" || :)"     0
+      "$(cat "$tmp/plain.git/info/exclude" 2>/dev/null | grep -cx '\.worktrees/' || :)" 0
 
 # --- install.sh: temp HOME, never the real one -------------------------------
 begin='# >>> git-worktree >>>'
@@ -128,23 +135,24 @@ blocks() { grep -cxF "$begin" "$1" || :; }
 
 h=$tmp/home1
 mkdir "$h"
-inst "$h"
+inst "$h" || :
 check "install copies the script" \
       "$([[ -x $h/.local/bin/git-worktree ]] && cmp -s "$h/.local/bin/git-worktree" "$here/git-worktree" && echo yes)" yes
 check "install writes one block" "$(blocks "$h/.zshrc")"                  1
+cp "$h/.zshrc" "$tmp/block" || :
 
-printf 'before\n' >"$h/.zshrc.new"; cat "$h/.zshrc" >>"$h/.zshrc.new"; printf 'after\n' >>"$h/.zshrc.new"
+printf 'before\n' >"$h/.zshrc.new"; { cat "$h/.zshrc" || :; } >>"$h/.zshrc.new"; printf 'after\n' >>"$h/.zshrc.new"
 mv "$h/.zshrc.new" "$h/.zshrc"
-inst "$h"
-check "reinstall keeps one block and other lines" \
-      "$(blocks "$h/.zshrc"; grep -cxE 'before|after' "$h/.zshrc")"         "$(printf '1\n2')"
+inst "$h" || :
+check "reinstall replaces the whole block, keeps other lines" \
+      "$(cat "$h/.zshrc")"                                                  "$(printf 'before\nafter\n'; cat "$tmp/block")"
 
 h=$tmp/home2
 mkdir -p "$h/dotfiles"
 printf 'mine\n' >"$h/dotfiles/zshrc"
 ln -s dotfiles/zshrc "$h/.zshrc"
-inst "$h"
-inst "$h"   # the second run edits the block in place, which is what could replace the link
+inst "$h" || :
+inst "$h" || :   # the second run edits the block in place, which is what could replace the link
 check "symlinked .zshrc stays a symlink on reinstall" \
       "$([[ -L $h/.zshrc ]] && echo link; blocks "$h/dotfiles/zshrc")"      "$(printf 'link\n1')"
 
@@ -158,7 +166,7 @@ check "start marker without end: exit 1, file untouched" \
 
 h=$tmp/home4
 mkdir -p "$h/zdot"
-inst "$h" ZDOTDIR="$h/zdot"
+inst "$h" ZDOTDIR="$h/zdot" || :
 check "ZDOTDIR is respected" \
       "$(blocks "$h/zdot/.zshrc"; [[ -e $h/.zshrc ]] || echo 'no ~/.zshrc')" "$(printf '1\nno ~/.zshrc')"
 
