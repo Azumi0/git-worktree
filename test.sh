@@ -170,4 +170,12 @@ inst "$h" ZDOTDIR="$h/zdot" || :
 check "ZDOTDIR is respected" \
       "$(blocks "$h/zdot/.zshrc"; [[ -e $h/.zshrc ]] || echo 'no ~/.zshrc')" "$(printf '1\nno ~/.zshrc')"
 
+h=$tmp/home5
+mkdir "$h"
+printf 'export FOO=1' >"$h/.zshrc"   # no final newline
+inst "$h" || :
+inst "$h" || :
+check "no final newline: last line kept, one block after reinstall" \
+      "$(cat "$h/.zshrc")"                                                  "$(printf 'export FOO=1\n'; cat "$tmp/block")"
+
 exit $fail

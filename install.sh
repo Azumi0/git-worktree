@@ -16,6 +16,7 @@ if grep -qxF "$begin" "$rc"; then
   grep -qxF "$end" "$rc" || { echo "$rc has '$begin' but no '$end'; fix it by hand" >&2; exit 1; }
   sed -i --follow-symlinks "/^$begin\$/,/^$end\$/d" "$rc"
 fi
+[[ -z $(tail -c1 "$rc") ]] || echo >>"$rc"   # else the marker joins the last line
 cat >>"$rc" <<EOF
 $begin
 git-worktree() { local d; d=\$(command git-worktree) && cd "\$d"; }
